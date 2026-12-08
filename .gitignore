@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+SisuMacDroid.xcodeproj/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+Sources/SisuMacDroidMTP/target/

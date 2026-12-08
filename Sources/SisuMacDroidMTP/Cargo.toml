@@ -1,0 +1,20 @@
+[package]
+name = "sisumacdroid-mtp"
+version = "0.1.0"
+edition = "2024"
+description = "MTP sidecar for SisuMacDroid: one serialized session, framed stdio protocol."
+publish = false
+
+[dependencies]
+futures = "0.3.34"
+mtp-rs = "0.41"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[features]
+# Test-only: `--virtual <dir>` serves a filesystem-backed device so the Swift
+# adapter and Rust tests run without hardware. Never in a shipped build.
+virtual-device = ["mtp-rs/virtual-device"]

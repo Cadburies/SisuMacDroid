@@ -1,0 +1,81 @@
+name: SisuMacDroid
+options:
+  bundleIdPrefix: com.frikolivier
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.0"
+
+packages:
+  SisuMacDroid:
+    path: .
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: D6WY6A2237
+    CODE_SIGN_STYLE: Automatic
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    SWIFT_VERSION: "6.0"
+    ENABLE_HARDENED_RUNTIME: YES
+
+targets:
+  SisuMacDroidApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/SisuMacDroidApp
+        excludes:
+          - Info.plist
+          - SisuMacDroidApp.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.frikolivier.SisuMacDroid
+        PRODUCT_NAME: SisuMacDroid
+        INFOPLIST_FILE: Sources/SisuMacDroidApp/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Sources/SisuMacDroidApp/SisuMacDroidApp.entitlements
+        COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        REGISTER_APP_WITH_LAUNCH_SERVICES: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postCompileScripts:
+      - name: Bundle MTP sidecar
+        script: '"$SRCROOT/scripts/bundle-mtp-sidecar.sh"'
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - target: SisuMacDroidFS
+        embed: true
+      - sdk: FSKit.framework
+      - package: SisuMacDroid
+        product: SisuMacDroidCore
+      - package: SisuMacDroid
+        product: SisuMacDroidDaemon
+
+  SisuMacDroidFS:
+    type: extensionkit-extension
+    platform: macOS
+    sources:
+      - path: Sources/SisuMacDroidFS
+        excludes:
+          - Info.plist
+          - SisuMacDroidFS.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.frikolivier.SisuMacDroid.FSKitExtension
+        PRODUCT_NAME: SisuMacDroidFS
+        INFOPLIST_FILE: Sources/SisuMacDroidFS/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Sources/SisuMacDroidFS/SisuMacDroidFS.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: FSKit.framework
+      - package: SisuMacDroid
+        product: SisuMacDroidCore
+
+schemes:
+  SisuMacDroidApp:
+    build:
+      targets:
+        SisuMacDroidApp: all
+    run:
+      config: Debug
