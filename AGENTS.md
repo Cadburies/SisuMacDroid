@@ -108,8 +108,15 @@ scripts/adb-coexistence-spike.sh  live ADB coexistence harness
 
 ## Gate
 
-- Command: `./scripts/gate.sh`. Runs cargo fmt/clippy/test for the MTP sidecar,
+- Command: `./scripts/gate.sh`. Runs the secret-scan tests and a whole-tree
+  scan (`scripts/secret_scan.py`), cargo fmt/clippy/test for the MTP sidecar,
   SwiftPM build and tests, then generates and builds the Xcode app unsigned.
+  Writes `.gate/receipt` (hash from `scripts/source-hash.sh`) only on full green.
+- Pre-commit hook (`.githooks/pre-commit`; install per clone with
+  `git config core.hooksPath .githooks`, which the gate requires): every commit
+  gets a staged-content secret scan; a staged change under `Sources/`, `Tests/`,
+  `scripts/`, `companion/`, `Package.*` or `project.yml` needs a fresh green
+  receipt. Docs-only commits are exempt from the receipt.
 - Not covered: FSKit runtime needs a signed app. Run
   `scripts/build-app-signed.sh`, install the app, and verify the enabled module
   path is the installed appex. Signing needs provisioning updates.
@@ -117,8 +124,10 @@ scripts/adb-coexistence-spike.sh  live ADB coexistence harness
   in `skills/verification/SKILL.md` (mount, list, copy down/up, move, delete,
   pause, resume, unplug/replug, Android Studio coexistence). No phone attached →
   say so; do not claim it verified.
-- No harness hook yet; the gate is the only automated guard. A rule violated
-  more than once gets a hook or CI check, not another paragraph.
+- Docs: `.ai_context/INDEX.md`, `.ai_context/mount-and-transport.md`,
+  `.ai_context/mtp-transport.md`, `skills/verification/SKILL.md`,
+  `skills/task-lifecycle/SKILL.md`. No README yet; add one when the app ships.
+- No stop hook: ending while red is an agent obligation, not enforced.
 - A lowered test floor needs a written reason in the commit.
 
 ## Hard rules

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# 1. Every commit: no secret, credential file, or hidden unicode in the staged content.
+# 2. Staged code/test/build changes need a fresh, script-written gate receipt.
+#    Docs-only commits are exempt from step 2. Adapted from SisuPlayer.
+# Install per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+if ! python3 "$ROOT/scripts/secret_scan.py" --staged; then
+  echo "pre-commit: secret scan failed on staged content. Remove the finding; never commit credentials." >&2
+  exit 1
+fi
+
+COVERED=()
+while IFS= read -r file; do
+  COVERED+=("$file")
+done < <("$ROOT/scripts/source-hash.sh" --files)
+
+STAGED="$(git diff --cached --name-only -- "${COVERED[@]}")"
+if [[ -z "$STAGED" ]]; then
+  exit 0
+fi
+
+RECEIPT="$ROOT/.gate/receipt"
+if [[ ! -f "$RECEIPT" ]]; then
+  echo "pre-commit: gate receipt missing. Run ./scripts/gate.sh." >&2
+  exit 1
+fi
+if ! grep -q '^result: green$' "$RECEIPT"; then
+  echo "pre-commit: gate receipt is not green. Fix and re-run ./scripts/gate.sh." >&2
+  exit 1
+fi
+
+RECEIPT_HASH="$(awk '/^source_hash:/ {print $2}' "$RECEIPT")"
+CURRENT_HASH="$("$ROOT/scripts/source-hash.sh")"
+if [[ -z "$RECEIPT_HASH" || "$RECEIPT_HASH" != "$CURRENT_HASH" ]]; then
+  echo "pre-commit: gate receipt is stale for the current tree. Re-run ./scripts/gate.sh after the last edit." >&2
+  exit 1
+fi
+
+if ! git diff --quiet -- "${COVERED[@]}"; then
+  echo "pre-commit: covered files have unstaged edits. Stage them and re-run the gate." >&2
+  exit 1
+fi
+
+exit 0

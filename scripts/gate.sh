@@ -11,6 +11,11 @@ command -v swift >/dev/null 2>&1 || fail "swift is not on PATH"
 command -v xcodegen >/dev/null 2>&1 || fail "xcodegen is not on PATH; brew install xcodegen"
 [[ -f project.yml ]] || fail "no project.yml; the Xcode app cannot be generated"
 command -v cargo >/dev/null 2>&1 || fail "cargo is not on PATH; install Rust via rustup"
+[[ "$(git config core.hooksPath)" == ".githooks" ]] || fail "pre-commit hook not installed; run: git config core.hooksPath .githooks"
+
+# Secrets, credential files, hidden unicode: scanner tests, then the whole tree.
+python3 scripts/test_secret_scan.py
+python3 scripts/secret_scan.py
 
 # MTP sidecar: lint + tests, then the virtual-device build the Swift tests drive.
 mtp=Sources/SisuMacDroidMTP/Cargo.toml
@@ -32,4 +37,12 @@ xcodebuild \
     CODE_SIGNING_ALLOWED=NO \
     build -quiet
 
-printf 'gate: green\n'
+# Receipt: written only here, only on full green. The pre-commit hook checks it.
+mkdir -p .gate
+cat > .gate/receipt <<EOF
+result: green
+failures: 0
+ran_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+source_hash: $(scripts/source-hash.sh)
+EOF
+printf 'gate: green\nreceipt: %s\n' "$(grep '^source_hash:' .gate/receipt)"
