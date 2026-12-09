@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-COVERED_PATHS=(Sources Tests scripts companion Package.swift Package.resolved project.yml)
+COVERED_PATHS=(Sources Tests scripts companion .omp/hooks Package.swift Package.resolved project.yml)
 EXISTING=()
 for path in "${COVERED_PATHS[@]}"; do
   [[ -e "$path" ]] && EXISTING+=("$path")

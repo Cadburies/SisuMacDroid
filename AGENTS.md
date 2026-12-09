@@ -101,21 +101,23 @@ Sources/SisuMacDroidMTP/       Rust MTP sidecar (cargo)
 companion/                     Android companion (clipboard only; planned)
 Tests/                         XCTest for Core and Daemon
 project.yml                    XcodeGen source for app + extension
-scripts/gate.sh                cargo checks + SwiftPM tests + unsigned Xcode build
+scripts/gate.sh                guard + cargo checks + SwiftPM tests + unsigned Xcode build
 scripts/build-app-signed.sh    on-demand signed build for device runs
 scripts/adb-coexistence-spike.sh  live ADB coexistence harness
+.omp/hooks/                    omp pre-tool guard (rules in lib/guard-rules.ts)
 ```
 
 ## Gate
 
 - Command: `./scripts/gate.sh`. Runs the secret-scan tests and a whole-tree
-  scan (`scripts/secret_scan.py`), cargo fmt/clippy/test for the MTP sidecar,
-  SwiftPM build and tests, then generates and builds the Xcode app unsigned.
+  scan (`scripts/secret_scan.py`), the tool-guard rule tests (`node --test`),
+  cargo fmt/clippy/test for the MTP sidecar, SwiftPM build and tests, then
+  generates and builds the Xcode app unsigned.
   Writes `.gate/receipt` (hash from `scripts/source-hash.sh`) only on full green.
 - Pre-commit hook (`.githooks/pre-commit`; install per clone with
   `git config core.hooksPath .githooks`, which the gate requires): every commit
   gets a staged-content secret scan; a staged change under `Sources/`, `Tests/`,
-  `scripts/`, `companion/`, `Package.*` or `project.yml` needs a fresh green
+  `scripts/`, `companion/`, `.omp/hooks/`, `Package.*` or `project.yml` needs a fresh green
   receipt. Docs-only commits are exempt from the receipt.
 - Not covered: FSKit runtime needs a signed app. Run
   `scripts/build-app-signed.sh`, install the app, and verify the enabled module
@@ -127,6 +129,12 @@ scripts/adb-coexistence-spike.sh  live ADB coexistence harness
 - Docs: `.ai_context/INDEX.md`, `.ai_context/mount-and-transport.md`,
   `.ai_context/mtp-transport.md`, `skills/verification/SKILL.md`,
   `skills/task-lifecycle/SKILL.md`. No README yet; add one when the app ships.
+- Tool guard (`.omp/hooks/pre/repo-guard.ts`): omp hard-blocks agent tool calls
+  that break the hard rules — adb global-state subcommands and fastboot, adb key
+  paths, `pkill`/`killall`/`launchctl stop`, and git sweeps (`add -A`/`.`,
+  `commit -a`, `reset --hard`, force push, `clean -f`, `stash`). A new hard rule
+  that agents can break from a shell belongs in `lib/guard-rules.ts` with a test.
+  The user can still run a blocked command with `!`.
 - No stop hook: ending while red is an agent obligation, not enforced.
 - A lowered test floor needs a written reason in the commit.
 
