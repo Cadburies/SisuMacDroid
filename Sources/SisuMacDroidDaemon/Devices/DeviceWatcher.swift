@@ -36,15 +36,23 @@ public enum USBPhones {
         return serials
     }
 
-    /// Processes holding an attached phone's USB device exclusively (the
-    /// IOKit `UsbExclusiveOwner`, e.g. Android File Transfer): named in the
-    /// "MTP is held by another app" message.
+    /// Apps holding an attached phone's USB device exclusively (the IOKit
+    /// `UsbExclusiveOwner`, e.g. Android File Transfer): named in the
+    /// "MTP is held by another app" message. Kernel drivers also set this
+    /// key (`AppleUSBACMControl` on the phone's serial interface); only
+    /// user processes, recorded as "pid N, name", count as another app.
     public static func exclusiveOwners() -> [String] {
         var owners = Set<String>()
         forEachPhoneInterface { text in
-            if let owner = text("UsbExclusiveOwner"), !owner.isEmpty { owners.insert(owner) }
+            if let owner = text("UsbExclusiveOwner"), let name = userProcessName(owner) { owners.insert(name) }
         }
         return owners.sorted()
+    }
+
+    static func userProcessName(_ owner: String) -> String? {
+        guard owner.hasPrefix("pid "), let comma = owner.firstIndex(of: ",") else { return nil }
+        let name = owner[owner.index(after: comma)...].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
     }
 
     /// Calls `body` for each phone interface with a property reader that

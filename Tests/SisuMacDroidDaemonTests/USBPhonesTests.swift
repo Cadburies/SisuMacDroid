@@ -1,7 +1,13 @@
 import XCTest
-import SisuMacDroidDaemon
+@testable import SisuMacDroidDaemon
 
 final class USBPhonesTests: XCTestCase {
+    func testOnlyUserProcessesCountAsExclusiveOwners() {
+        XCTAssertNil(USBPhones.userProcessName("AppleUSBACMControl"))
+        XCTAssertEqual(USBPhones.userProcessName("pid 812, Android File Transfer Agent"), "Android File Transfer Agent")
+        XCTAssertNil(USBPhones.userProcessName("pid 812,"))
+    }
+
     func testPhoneInterfaces() {
         // Samsung MTP (seen live), generic PTP, Android MTP by name, ADB.
         XCTAssertTrue(USBPhones.isPhoneInterface(.init(interfaceClass: 6, subclass: 1, interfaceProtocol: 1, name: "MTP")))
