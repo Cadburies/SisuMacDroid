@@ -21,6 +21,10 @@ python3 scripts/secret_scan.py
 # Agent tool guard (.omp/hooks): rule tests.
 node --test .omp/hooks/lib/guard-rules.test.ts
 
+# Clipboard companion (Android): wire-format tests in plain Java. The APK
+# itself is built by the Xcode step below and bundled into the app.
+companion/build.sh test
+
 # MTP sidecar: lint + tests, then the virtual-device build the Swift tests drive.
 mtp=Sources/SisuMacDroidMTP/Cargo.toml
 cargo fmt --manifest-path "$mtp" --check

@@ -7,7 +7,7 @@
 - Menu bar app, CLI, one pause path (persisted), Finder eject, clean quit,
   stale-mount sweep, single instance, and event-driven reconnect (USB/adb
   track/sleep/wake, MTP session loss, MTP→ADB switch) are live-verified (#1, #3).
-- Next: clipboard companion (#2), then onboarding (#4).
+- Next: onboarding (#4).
 - Blockers: Android MTP responder wedge (cause unknown, replug clears; risks);
   wireless ownership and Studio stamp unproven live.
 
@@ -57,7 +57,7 @@ Sources/SisuMacDroidApp/      menu bar, FSKit mount backend, serves the volume (
 Sources/SisuMacDroidFS/       FSKit extension: thin IPC shim (Xcode)
 Sources/SisuMacDroidCLI/      `sisumacdroid` status|mount|eject|pause|resume
 Sources/SisuMacDroidMTP/      Rust MTP sidecar (cargo; target/ ignored)
-companion/                    Android clipboard companion (planned)
+companion/                    Android clipboard companion; `build.sh test|apk`
 Tests/                        XCTest for Core and Daemon
 project.yml                   XcodeGen source for app + extension
 scripts/gate.sh               cargo checks + SwiftPM tests + unsigned Xcode build

@@ -133,20 +133,30 @@ Write path (decided, live-verified over ADB 2026-12-08):
   the creation date fails.
 - Preallocation is an admission check against the phone's free space.
 
-## 6. Clipboard bridge
+## 6. Clipboard bridge (shipped, #2)
 
 - Direction: Mac → Android only. Text only. Phone → Mac is out of scope.
-- Opt-in, disabled by default. Install the companion only after a confirmation
-  that names the package; never silently install.
-- Channel: adb reverse to a companion localhost listener, or an equally
-  device-local channel. No LAN listener, no cloud, no clipboard text in logs.
-- The companion sets the system clipboard; no auto-paste, no AccessibilityService,
-  no IME. If Android blocks the set, surface "clipboard unavailable" and do not
-  retry in a hot loop.
-- Send on `NSPasteboard.changeCount`, debounced. Images/files ignored. Large text
-  truncated with a visible limit.
-- Companion/process dead: restart on next enable or copy, bounded. File I/O never
-  waits for the bridge.
+- Opt-in, off by default (`settings.json` `clipboardEnabled`). Install only
+  after an alert naming the package; the APK streams into
+  `cmd package install -r -S <size>` over shell-v2 stdin (nothing in /data/local/tmp).
+- Channel: adb device service `localabstract:sisumacdroid-clipboard`, no
+  forward/reverse mapping, no LAN. Frame `SMDC`, version 1, BE u32 length,
+  UTF-8 (`ClipFrame.java` ↔ `ClipboardWire`); reply `OK` / `ERR <code>`.
+  `bad-version` → offer reinstall of the bundled APK.
+- Companion security: service exported for `am start-foreground-service`
+  from shell, guarded by `android.permission.DUMP` (shell/system only); the
+  socket accepts peer uid 2000 or root only.
+- Android: closing a `LocalServerSocket` does not wake a blocked `accept()`
+  and the name stays bound → next start fails "Address already in use".
+  `onDestroy` wakes accept with its own connection first. Do not remove.
+- Lifecycle: `ClipboardRelay` attaches to the mounted ADB phone; pause,
+  unmount, MTP, disable, and quit stop the service. A send to a dead socket
+  starts it once and waits ≤3 s; failures show in the menu, never loop.
+- Pasteboard: `changeCount` polled at 0.75 s only while sync is ready (no
+  macOS change notification); concealed/transient/auto-generated and file
+  copies skipped; debounced 300 ms; >1 MiB cut at a UTF-8 boundary.
+- APK: `companion/build.sh` (no Gradle; SDK platform/build-tools 36, any JDK
+  17+); Xcode bundles it. Debug key under git-ignored `companion/build/`.
 
 ## 7. IPC and failure mapping
 

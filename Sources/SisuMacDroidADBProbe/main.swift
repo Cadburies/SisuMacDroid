@@ -16,6 +16,9 @@ func usage() -> Never {
       mtp-read <sidecar> <serial|-> </path/in/storage> [--skip-adb-guard]
       mtp-smoke <sidecar> <serial|-> <existing-folder-at-root> [--skip-adb-guard]
       watch <seconds> <interval>
+      clip-install <serial|-> <apk>
+      clip-send <serial|-> <text>
+      clip-stop <serial|->
       pause
     """.utf8))
     exit(2)
@@ -88,6 +91,25 @@ do {
         }
         if result.timedOut {
             FileHandle.standardError.write(Data("\nSTREAM_TIMEOUT\n".utf8))
+        }
+
+    case "clip-install", "clip-send", "clip-stop":
+        guard arguments.count >= (command == "clip-stop" ? 2 : 3) else { usage() }
+        let transport = try ADBFileTransport.connect(
+            server: ADBServerConnector(endpoint: ADBServerEndpoint(host: host, port: port)),
+            serial: arguments[1] == "-" ? nil : arguments[1]
+        )
+        let bridge = ClipboardBridge(client: transport.client, serial: transport.device.serial)
+        switch command {
+        case "clip-install":
+            try bridge.install(apk: URL(fileURLWithPath: arguments[2]))
+            print("installed: \(try bridge.isInstalled())")
+        case "clip-send":
+            print(try bridge.send(arguments[2]) ? "sent (truncated)" : "sent")
+        default:
+            try bridge.start()
+            bridge.stop()
+            print("stopped")
         }
 
     case "list", "read":

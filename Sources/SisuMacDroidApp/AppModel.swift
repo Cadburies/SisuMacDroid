@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var status = DriverStatus(mode: .offline)
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var notice: String?
+    private(set) var clipboardState = ClipboardRelay.State.off
 
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let driver: DriverController
@@ -22,6 +23,7 @@ final class AppModel {
     @ObservationIgnored private var control: ControlServer?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var reportedPath: String?
+    @ObservationIgnored let clipboard: ClipboardSync
     @ObservationIgnored private let logger = Logger(subsystem: "com.frikolivier.SisuMacDroid", category: "App")
 
     init() {
@@ -30,6 +32,7 @@ final class AppModel {
         backend = AppBackend { Task { await link.driver?.devicesChanged() } }
         driver = DriverController(backend: backend)
         link.driver = driver
+        clipboard = ClipboardSync(enabled: (try? DriverSettings.load())?.clipboardEnabled ?? false)
     }
 
     /// False when another instance already runs the daemon; the caller quits.
@@ -83,6 +86,16 @@ final class AppModel {
             Task { await driver.didWake() }
         })
 
+        let relay = clipboard.relay
+        Task {
+            await relay.setObserver { state in
+                Task { @MainActor in
+                    self.clipboardState = state
+                    self.clipboard.apply(state)
+                }
+            }
+        }
+
         Task { await driver.devicesChanged() }
         return true
     }
@@ -129,6 +142,42 @@ final class AppModel {
         }
     }
 
+    func setClipboardSync(_ enabled: Bool) {
+        let driver = driver
+        let relay = clipboard.relay
+        Task {
+            if let problem = await driver.update({ $0.clipboardEnabled = enabled }) {
+                notice = problem
+                return
+            }
+            await relay.setEnabled(enabled)
+        }
+    }
+
+    /// Installing an app on the phone changes device state: the user
+    /// confirms it with the package named.
+    func installCompanion() {
+        guard let apk = ClipboardSync.apkURL else {
+            notice = "The companion APK is missing from this build"
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Install the clipboard companion on \(status.volumeName ?? "the phone")?"
+        alert.informativeText = """
+        This installs the Android app “\(ClipboardBridge.package)”. It only receives text you copy on this Mac, \
+        over the USB/adb link, and sets the phone's clipboard. It has no network access. \
+        You can uninstall it from the phone's app settings at any time.
+        """
+        alert.addButton(withTitle: "Install")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let relay = clipboard.relay
+        Task {
+            notice = await relay.install(apk: apk)
+        }
+    }
+
     /// App exit: stop taking commands and watching devices now; returns the
     /// commit + unmount + release work, which needs no main thread. The
     /// result is the harness line (`UNMOUNTED` / `UNMOUNT_FAILED …`).
@@ -136,8 +185,10 @@ final class AppModel {
         control?.stop()
         watcher?.stop()
         let driver = driver
+        let relay = clipboard.relay
         return {
             let problem = await driver.quit()
+            await relay.attach(nil)
             return problem.map { "UNMOUNT_FAILED \($0)" } ?? "UNMOUNTED"
         }
     }
@@ -146,6 +197,7 @@ final class AppModel {
 
     private func apply(_ new: DriverStatus) {
         status = new
+        clipboard.follow(new, session: backend.currentSession)
         if let path = new.mountPath, path != reportedPath, let transport = new.transport {
             report("MOUNTED \(path) \(transport.rawValue)")
         }

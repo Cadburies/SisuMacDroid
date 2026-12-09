@@ -42,6 +42,9 @@ targets:
       - name: Bundle MTP sidecar
         script: '"$SRCROOT/scripts/bundle-mtp-sidecar.sh"'
         basedOnDependencyAnalysis: false
+      - name: Bundle clipboard companion
+        script: '"$SRCROOT/companion/build.sh" apk "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/sisumacdroid-companion.apk"'
+        basedOnDependencyAnalysis: false
     dependencies:
       - target: SisuMacDroidFS
         embed: true

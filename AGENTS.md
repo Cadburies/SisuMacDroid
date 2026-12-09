@@ -100,7 +100,7 @@ Sources/SisuMacDroidApp/       menu bar; FSKit mount backend for DriverControlle
 Sources/SisuMacDroidFS/        FSKit extension, thin IPC shim (Xcode)
 Sources/SisuMacDroidCLI/       `sisumacdroid` status|mount|eject|pause|resume
 Sources/SisuMacDroidMTP/       Rust MTP sidecar (cargo)
-companion/                     Android companion (clipboard only; planned)
+companion/                     Android clipboard companion (build.sh test|apk)
 Tests/                         XCTest for Core and Daemon
 project.yml                    XcodeGen source for app + extension
 scripts/gate.sh                guard + cargo checks + SwiftPM tests + unsigned Xcode build

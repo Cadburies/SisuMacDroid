@@ -87,6 +87,17 @@ struct MenuContent: View {
             Button("Pause") { model.pause() }
         }
         Divider()
+        Toggle("Send Mac Clipboard to Phone", isOn: Binding(
+            get: { model.clipboardState != .off },
+            set: { model.setClipboardSync($0) }
+        ))
+        if model.clipboardState != .off {
+            Text(model.clipboardState.text)
+        }
+        if model.clipboardState == .notInstalled {
+            Button("Install Clipboard Companion…") { model.installCompanion() }
+        }
+        Divider()
         Toggle("Launch at Login", isOn: Binding(
             get: { model.launchAtLogin },
             set: { model.setLaunchAtLogin($0) }

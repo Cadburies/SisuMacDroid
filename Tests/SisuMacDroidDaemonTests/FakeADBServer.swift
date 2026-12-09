@@ -49,6 +49,11 @@ final class FakeADBServer: @unchecked Sendable {
     var sendFailure: String?
     var shellStdoutChunkSize = 40_000
     private var shellLog: [FakeShellCall] = []
+    /// The companion's abstract socket: off → adbd answers FAIL.
+    var clipboardListening = true
+    var clipboardReply = "OK\n"
+    private var clipboardLog: [String] = []
+    var clipboardTexts: [String] { lock.withLock { clipboardLog } }
 
     var shellCalls: [FakeShellCall] {
         lock.lock()
@@ -256,6 +261,25 @@ final class FakeADBServer: @unchecked Sendable {
             case "sync:":
                 writeOkay(descriptor, payload: nil)
                 handleSync(descriptor)
+                return
+
+            case "localabstract:sisumacdroid-clipboard":
+                lock.lock()
+                let listening = clipboardListening
+                let reply = clipboardReply
+                lock.unlock()
+                guard listening else {
+                    writeFailure(descriptor, message: "closed")
+                    return
+                }
+                writeOkay(descriptor, payload: nil)
+                guard let header = readExactly(descriptor, count: 9) else { return }
+                let length = Int(header[5]) << 24 | Int(header[6]) << 16 | Int(header[7]) << 8 | Int(header[8])
+                guard let body = readExactly(descriptor, count: length) else { return }
+                lock.lock()
+                clipboardLog.append(String(decoding: body, as: UTF8.self))
+                lock.unlock()
+                writeAll(descriptor, Data(reply.utf8))
                 return
 
             case let service where service.hasPrefix("host:connect:"):

@@ -14,6 +14,8 @@ public struct ConnectedPhone: Sendable {
     public let isHealthy: @Sendable () -> Bool
     /// Registers a one-shot callback for a dead transport session.
     public let onLost: @Sendable (@escaping @Sendable () -> Void) -> Void
+    /// The adb client for an ADB phone (clipboard bridge); nil over MTP.
+    public let adbClient: ADBHostClient?
 
     /// `<Model> (<last 4 of serial>)`, identical over ADB and MTP.
     public var volumeName: String {
@@ -109,7 +111,8 @@ public enum PhoneConnector {
                     model: mtp.device.model ?? mtp.device.product ?? "Android",
                     release: { mtp.close() },
                     isHealthy: { !mtp.isSessionLost },
-                    onLost: { mtp.onSessionLost($0) }
+                    onLost: { mtp.onSessionLost($0) },
+                    adbClient: nil
                 )
             } catch {
                 mtp.close()
@@ -131,7 +134,8 @@ public enum PhoneConnector {
             model: (model?.isEmpty == false ? model : adbTransport.device.model) ?? "Android",
             release: { adbTransport.client.release() },
             isHealthy: { true },
-            onLost: { _ in }
+            onLost: { _ in },
+            adbClient: adbTransport.client
         )
     }
 }
