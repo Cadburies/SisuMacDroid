@@ -23,11 +23,9 @@ MTP is in `.ai_context/mtp-transport.md`.
 | Dates the phone cannot hold | Low | Creation/access dates follow mtime; MTP mtimes are the upload time | FS `setAttributes`, `MTPRemoteStore.setModified` | Accepted, not stored; ADB sets mtime with `touch`; MTP reports `.unsupported` and the date shows for the mount only |
 | Preallocate is an admission check | Low | A copy admitted by free space can still hit ENOSPC at commit | FS `preallocateSpace` | Error reaches close/fsync; old content stays |
 | App is unsandboxed; extension sandboxed with `network.client` + app group | Med | Entitlement drift breaks mount (config read is denied) | Entitlements, `MountController.mountsDirectory` | Config lives in the app-group container; keep both entitlements in sync |
-| Zombie mount / stale MTP handle after replug | Med | Wrong file operations | FS lifecycle, daemon; #1, #3 | Invalidate handles on detach; unmount or fail visibly; no third state |
 | FSKit enablement is a manual System Settings toggle | Med | App cannot mount until the user toggles the module | App onboarding; #4 | Open the FSKit pane; detect `isEnabled`; never ship a private toggle |
-| Stale FSKit module registration points at a build path | Med | Pane/mount loads an old appex; deleting DerivedData breaks it | Install flow; #4 | The signed build registered its build-path appex despite `REGISTER_APP_WITH_LAUNCH_SERVICES=NO`: `pluginkit -r` + `lsregister -u` the build copy, `pluginkit -a` the `/Applications` appex, verify with `pluginkit -m -v` |
-| Login item, app translocation, notarization | Med | App starts but extension/daemon/sidecar does not | App bundle; #1 | Test from `/Applications`, signed (the sidecar is built release and signed by `scripts/bundle-mtp-sidecar.sh`); record the exact enablement steps |
-| Performance: cold first access, shell round trips | Med | Finder beachballs | Transport + FS listing; #3 | One listing per directory and bounded buffers hold; statfs is cached 5 s; a cold first `ls` after mount took ~20 s and the mount point appeared after `MOUNTED` was printed: find the cause |
+| Stale FSKit module registration points at a build path | Med | Pane/mount loads an old appex; deleting DerivedData breaks it; LaunchServices once launched a second app instance from it | Install flow; #4 | Dev: `scripts/build-app-signed.sh --install` unregisters the build copy and registers `/Applications`. The control-socket lock makes a second instance exit before it touches mounts. End-user install flow still open (#4) |
+| App translocation, notarization | Med | App starts but extension/daemon/sidecar does not | App bundle | Login item (`SMAppService.mainApp`) verified from signed `/Applications` 2026-12-08; translocated or notarized copies untested |
 | Wi-Fi discovery/pairing: mDNS variants, random port, Android <11 | Med | No Wi-Fi transport | Daemon discovery; #4 | Bonjour discovery only; user pairs once; no tcpip on older Android |
 | Scoped storage: `Android/data` not browsable | Low | Some folders missing | Transport roots | Expose shared storage only; do not promise app-private dirs |
 | MTP dates are zoneless wall-clock time | Low | mtimes shift when phone and Mac zones differ | MTP adapter | Converted with the Mac zone per date; prefer ADB metadata when both are available |
@@ -36,10 +34,9 @@ MTP is in `.ai_context/mtp-transport.md`.
 
 | State | How it corrupts | Reset |
 | --- | --- | --- |
-| Mounted volume whose daemon died | Every op ENOTCONN; plain unmount fails (sync cannot reach the daemon) | Relaunch the app; `diskutil unmount force` (the staged writes died with the daemon) |
+| Mounted volume whose daemon died | Every op ENOTCONN until the app runs again | Relaunch: the app force-unmounts leftover `sisumacdroid` mounts before serving (staged writes died with the daemon) |
 | adb server killed by another tool | All dev tools lose devices; our sessions die | Let the tool restart it; our client reconnects; check `adb devices` |
 | Cached MTP object handle after replug | Delete/move hits the wrong object | Invalidate all handles on detach; unmount/remount if observed |
-| Pause state not persisted | Driver reconnects mid-debug session | Toggle pause twice; inspect the state file; fix persistence before closing |
 | Leftover reverse port from the companion | Stale clipboard target; port collision | Remove only the driver's recorded port; never all reverse mappings |
 | FS extension still enabled after app removal | System lists a dead file system | Remove the extension under Login Items & Extensions |
 | Name map keyed by Swift `String` | Composed/decomposed names collapse; wrong object | Rekey by UTF-8 bytes; invalidate the map; remount; verify both files exist |

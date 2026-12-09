@@ -93,18 +93,7 @@ public final class ADBHostClient: @unchecked Sendable {
             throw ADBError(error)
         }
 
-        let text = String(decoding: payload, as: UTF8.self)
-        return text
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .compactMap { line in
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty,
-                      !trimmed.hasPrefix("List of devices"),
-                      !trimmed.hasPrefix("*") else {
-                    return nil
-                }
-                return ADBDevice(deviceListLine: trimmed)
-            }
+        return Self.parseDevices(payload)
     }
 
     @discardableResult
@@ -200,6 +189,37 @@ public final class ADBHostClient: @unchecked Sendable {
             }
             throw error
         }
+    }
+
+    /// Opens `host:track-devices`: the server sends the full device list now
+    /// and again on every change. The tracker blocks in `next()`; close it
+    /// from another thread to stop.
+    public func trackDevices() throws -> ADBDeviceTracker {
+        let socket = try openSocket()
+        do {
+            try writeRequest("host:track-devices", to: socket)
+            try expectOkay(from: socket)
+            try socket.setReadTimeout(0)
+        } catch {
+            socket.close()
+            if let socketError = error as? ADBSocketError { throw ADBError(socketError) }
+            throw error
+        }
+        return ADBDeviceTracker(socket: socket, readLength: { try self.readPayload(from: $0) })
+    }
+
+    static func parseDevices(_ payload: Data) -> [ADBDevice] {
+        String(decoding: payload, as: UTF8.self)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .compactMap { line in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty,
+                      !trimmed.hasPrefix("List of devices"),
+                      !trimmed.hasPrefix("*") else {
+                    return nil
+                }
+                return ADBDevice(deviceListLine: trimmed)
+            }
     }
 
     /// Connects a wireless endpoint only when it is not already visible. Returns
@@ -328,5 +348,37 @@ public final class ADBHostClient: @unchecked Sendable {
             throw ADBError.malformed("bad payload length")
         }
         return length
+    }
+}
+
+/// A `host:track-devices` stream. One reader thread calls `next()`; any
+/// thread may `close()`.
+public final class ADBDeviceTracker: @unchecked Sendable {
+    private let socket: ADBSocket
+    private let readLength: (ADBSocket) throws -> Data
+    private let lock = NSLock()
+    private var closed = false
+
+    init(socket: ADBSocket, readLength: @escaping (ADBSocket) throws -> Data) {
+        self.socket = socket
+        self.readLength = readLength
+    }
+
+    /// Blocks until the next device list. Throws when the server goes away
+    /// or the tracker is closed.
+    public func next() throws -> [ADBDevice] {
+        do {
+            return ADBHostClient.parseDevices(try readLength(socket))
+        } catch let error as ADBSocketError {
+            throw ADBError(error)
+        }
+    }
+
+    public func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+        socket.shutdown()
     }
 }

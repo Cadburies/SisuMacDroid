@@ -60,9 +60,11 @@ is the router. `CLAUDE.md` is exactly `@AGENTS.md`; `.omp/AGENTS.md` links here.
 
 - Swift 6 app shell plus an FSKit file-system extension. The Xcode app and
   extension target macOS 27.0: `FSClient.mountSingleVolume` is 27.0 and path-URL
-  resources are 26.0. The SwiftPM core stays 15.4+. The final app is a login-item
-  menu bar; the current UI is a window. Entitlements, enablement, a writable
-  `/Volumes` mount over ADB, Finder copy/move/delete, eject, and remount are proven.
+  resources are 26.0. The SwiftPM core stays 15.4+. The app is a login-item
+  menu bar (`LSUIElement`); `DriverController` owns pause/mount/eject/reconnect
+  and the CLI reaches it over a 0600 Unix socket. Entitlements, enablement, a
+  writable `/Volumes` mount over ADB and MTP, Finder copy/move/delete, eject,
+  pause/resume, and remount after replug or wake are proven.
 - The Xcode project is generated from `project.yml` by XcodeGen. Edit the spec
   and run `xcodegen`; never hand-edit `SisuMacDroid.xcodeproj`, generated
   plists, or vendored helpers.
@@ -94,9 +96,9 @@ Layout (source wins):
 Sources/SisuMacDroidCore/      transport selection, device path safety, errors
 Sources/SisuMacDroidDaemon/    pause state; VolumeService; ADB and MTP stores
 Sources/SisuMacDroidADBProbe/  native ADB probe CLI for device diagnostics
-Sources/SisuMacDroidApp/       window UI; serves the volume; final menu bar (Xcode)
+Sources/SisuMacDroidApp/       menu bar; FSKit mount backend for DriverController (Xcode)
 Sources/SisuMacDroidFS/        FSKit extension, thin IPC shim (Xcode)
-Sources/SisuMacDroidCLI/       status, pause, resume, mount, eject (planned)
+Sources/SisuMacDroidCLI/       `sisumacdroid` status|mount|eject|pause|resume
 Sources/SisuMacDroidMTP/       Rust MTP sidecar (cargo)
 companion/                     Android companion (clipboard only; planned)
 Tests/                         XCTest for Core and Daemon

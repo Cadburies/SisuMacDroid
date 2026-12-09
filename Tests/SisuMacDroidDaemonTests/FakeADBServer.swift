@@ -223,6 +223,23 @@ final class FakeADBServer: @unchecked Sendable {
             case "host:devices-l", "host:devices":
                 writeOkay(descriptor, payload: Data(devices.utf8))
 
+            case "host:track-devices":
+                writeOkay(descriptor, payload: Data(devices.utf8))
+                var sent = devices
+                while true {
+                    Thread.sleep(forTimeInterval: 0.02)
+                    lock.lock()
+                    let current = devicesText
+                    let stopped = !running
+                    lock.unlock()
+                    if stopped { return }
+                    guard current != sent else { continue }
+                    sent = current
+                    var frame = Data(String(format: "%04x", current.utf8.count).utf8)
+                    frame.append(Data(current.utf8))
+                    guard Darwin.write(descriptor, [UInt8](frame), frame.count) == frame.count else { return }
+                }
+
             case let service where service.hasPrefix("host:transport:"):
                 writeOkay(descriptor, payload: nil)
 

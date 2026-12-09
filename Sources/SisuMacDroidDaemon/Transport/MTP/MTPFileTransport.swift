@@ -68,7 +68,7 @@ public enum MTPTransportError: Error, Equatable, Sendable, CustomStringConvertib
         case .sidecarLaunch(let message): return "Could not start the MTP helper: \(message)"
         case .sidecarExited(let status, let message):
             return "MTP helper exited (\(status)): \(message.isEmpty ? "no message" : message)"
-        case .timeout: return "MTP operation timed out"
+        case .timeout: return "The phone stopped answering over MTP; unplug and replug it (unlocked, File transfer)"
         case .protocolFailure(let message): return "MTP helper protocol failure: \(message)"
         case .adbActive(let serial): return "ADB is active for \(serial); MTP stays off so debugging is not disturbed"
         case .adbStateUnknown(let message): return "Could not confirm ADB is idle: \(message)"
@@ -211,6 +211,14 @@ public final class MTPFileTransport: @unchecked Sendable {
     }
 
     var sidecarProcessIdentifier: Int32 { sidecar.processIdentifier }
+
+    /// The USB session died (unplug, reset, wedge timeout); reopen to continue.
+    public var isSessionLost: Bool { sidecar.isLost }
+
+    /// Called once when the session is lost, on the failing request's thread.
+    public func onSessionLost(_ handler: @escaping @Sendable () -> Void) {
+        sidecar.setOnLost(handler)
+    }
 
     /// The first storage (Android's "Internal shared storage"), re-querying
     /// when none was visible: storages appear once the phone is unlocked.

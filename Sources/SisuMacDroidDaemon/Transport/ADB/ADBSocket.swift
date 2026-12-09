@@ -123,6 +123,13 @@ final class ADBSocket {
         Darwin.close(descriptor)
     }
 
+    /// Wakes a reader blocked on this socket from another thread; the
+    /// descriptor stays valid until `close()` or deinit.
+    func shutdown() {
+        guard let descriptor else { return }
+        _ = Darwin.shutdown(descriptor, SHUT_RDWR)
+    }
+
     func setReadTimeout(_ seconds: TimeInterval) throws {
         guard let descriptor else { throw ADBSocketError.closed }
         var timeout = timeval()

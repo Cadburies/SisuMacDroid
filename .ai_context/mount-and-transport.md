@@ -34,23 +34,35 @@ date, and error rules are in `.ai_context/mtp-transport.md`. Both sit behind
 
 ## 3. Pause / resume / eject
 
-States: `active` | `paused` | `ejected` | `offline` | `error`.
+States: `active` | `paused` | `ejected` | `offline` | `failed`. Owner:
+`DriverController` (`Sources/SisuMacDroidDaemon/Driver/`); menu, CLI, and
+device events call it, one operation at a time.
 
-- Pause: stop new ops; wait a short grace period for in-flight writes; cancel the
-  rest; release owned resources; unmount; persist `paused` per device.
-- Resume: probe; mount if present and authorized; restore the previous transport
-  pin. Never change auto/pin silently.
-- Eject (Finder): unmount only; remember `ejected` for this attach. Replug or an
-  explicit Mount clears it. Never auto-remount against an eject.
-- Unplug: `offline`; unmount. Replug while not paused/ejected: mount once, then
-  back off (1s, 2s, 5s, 15s, 30s cap). No tight loop.
-- Sleep/wake: treat as unplug/replug; respect pause/eject.
-- Quit: clean unmount and release. Crash: no stale content — either all ops EIO
-  and the app offers remount, or the system unmounts. No third state.
+- Pause: persist `paused` first (one flag per machine, `settings.json`),
+  cancel retries, commit staged writes, force-unmount, release the transport.
+  An unreadable settings file starts paused.
+- Resume: clear the flag, then reconcile (mount if a phone is present). The
+  transport pin is never changed by pause/resume.
+- Eject (Finder or menu/CLI): unmount only; `ejected` until the phone leaves
+  (replug) or an explicit Mount. A busy volume at menu/CLI Eject keeps serving
+  and says why. Late unmount notices are checked against the live mount table
+  when they run, so a pause→resume at the same path is not taken for an eject.
+- Reconnect is event-driven (`DeviceWatcher`: IOKit USB interface
+  add/remove, adb `host:track-devices`, MTP session-lost callback,
+  sleep/wake). A failed automatic mount retries after 1, 2, 5, 15, 30 s, then
+  waits for the next event. No polling while no phone is attached.
+- Unplug or dead transport session: force-unmount, `offline`, reconcile.
+- USB debugging appearing while mounted over MTP (auto, not pinned): clean
+  unmount, remount over USB ADB; a busy volume defers the switch.
+- Sleep: unmount before sleep; wake reconciles. Pause survives both.
+- Quit: commit, unmount, release, off the main thread (Disk Arbitration asks
+  this process to approve the unmount on its main run loop). Crash: ops fail
+  ENOTCONN; the next launch force-unmounts leftover `sisumacdroid` mounts. The
+  control socket is the single-instance lock: a second launch exits first.
 
-Auto-pause (optional, off by default): pause while Android Studio is running or
-on a schedule. It must call the same pause path. Manual pause always wins over
-auto-resume.
+Auto-pause (optional, off by default, not built): pause while Android Studio
+is running or on a schedule. It must call the same pause path. Manual pause
+always wins over auto-resume.
 
 ## 4. Mount lifecycle and names
 
@@ -173,8 +185,11 @@ Write path (decided, live-verified over ADB 2026-12-08):
   no phone trip). Free space is `.noUpdate` except remove and replace, where
   `nil` makes FSKit re-read statfs. No xattr handler: Mac-local sidecars carry
   xattrs.
-- Device evidence hook: `SISUMACDROID_AUTOMOUNT=1` mounts at launch and prints
-  `MOUNTED <path> <transport>` / `MOUNT_FAILED …`; SIGTERM prints `UNMOUNTED`
-  or `UNMOUNT_FAILED …`. The daemon traces every volume request at debug level
-  (`log stream --level debug --predicate 'subsystem ==
-  "com.frikolivier.SisuMacDroid" AND category == "Volume"'`).
+- Device evidence: run `/Applications/SisuMacDroid.app/Contents/MacOS/SisuMacDroid`
+  from a shell; it mounts a present phone at launch and prints `MOUNTED <path>
+  <transport>` per mount; SIGTERM prints `UNMOUNTED` or `UNMOUNT_FAILED …`.
+  `sisumacdroid status` shows the last problem. Install a signed build with
+  `scripts/build-app-signed.sh --install` (unregisters the build-path appex).
+  The daemon traces every volume request at debug level (`log stream --level
+  debug --predicate 'subsystem == "com.frikolivier.SisuMacDroid" AND category
+  == "Volume"'`).

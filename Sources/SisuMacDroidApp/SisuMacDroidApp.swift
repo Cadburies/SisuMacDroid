@@ -1,4 +1,5 @@
 import AppKit
+import SisuMacDroidCore
 import SwiftUI
 
 @main
@@ -6,8 +7,10 @@ struct SisuMacDroidApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(model: delegate.model)
+        MenuBarExtra {
+            MenuContent(model: delegate.model)
+        } label: {
+            Image(systemName: delegate.model.status.symbolName)
         }
     }
 }
@@ -18,47 +21,90 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // SIGTERM (e.g. from a test harness) unmounts like Quit does.
+        // SIGTERM (a harness, logout) quits like the menu does.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { NSApp.terminate(nil) }
         source.resume()
         termination = source
-
-        if ProcessInfo.processInfo.environment["SISUMACDROID_AUTOMOUNT"] == "1" {
-            Task { await model.mountPhone() }
+        if !model.start() {
+            exit(0)
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        model.tearDownForExit(model.currentSession)
+    /// Commit and unmount before exit; a mounted volume backed by nothing is
+    /// a bug. The main thread must keep running meanwhile: Disk Arbitration
+    /// asks this process to approve the unmount on it (blocking it cost
+    /// ~10 s per unmount). AppKit's terminate-later loop runs the run loop in
+    /// modal-panel mode, where main-actor tasks do not run, so the reply is
+    /// scheduled on the run loop directly.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let model = model
+        let shutdown = model.beginShutDown()
+        Task.detached {
+            let line = await shutdown()
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) {
+                print(line)
+                fflush(stdout)
+                MainActor.assumeIsolated { sender.reply(toApplicationShouldTerminate: true) }
+            }
+        }
+        return .terminateLater
     }
 }
 
 @MainActor
-struct ContentView: View {
+struct MenuContent: View {
     let model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("SisuMacDroid")
-                .font(.title2)
-            Text(model.status)
-                .textSelection(.enabled)
-            if let mountPath = model.mountPath {
-                Text(mountPath.path)
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            HStack {
-                Button("Mount phone") { Task { await model.mountPhone() } }
-                    .disabled(model.isMounted || model.busy)
-                Button("Unmount") { Task { await model.unmount() } }
-                    .disabled(!model.isMounted || model.busy)
-                Button("File System Extensions…") { model.openExtensionSettings() }
-            }
+        let status = model.status
+        Text(status.summary)
+        if let path = status.mountPath {
+            Text(path)
         }
-        .padding()
-        .frame(minWidth: 520, minHeight: 180)
+        if let message = status.message {
+            Text(message)
+        }
+        if let notice = model.notice, notice != status.message {
+            Text(notice)
+        }
+        if status.working {
+            Text("Working…")
+        }
+        Divider()
+        if status.mode == .active {
+            Button("Open in Finder") { model.openVolume() }
+            Button("Eject") { model.eject() }
+                .disabled(status.working)
+        } else if status.mode != .paused {
+            Button("Mount") { model.mount() }
+                .disabled(status.working)
+        }
+        if status.mode == .paused {
+            Button("Resume") { model.resume() }
+        } else {
+            Button("Pause") { model.pause() }
+        }
+        Divider()
+        Toggle("Launch at Login", isOn: Binding(
+            get: { model.launchAtLogin },
+            set: { model.setLaunchAtLogin($0) }
+        ))
+        Button("File System Extensions…") { model.openExtensionSettings() }
+        Divider()
+        Button("Quit SisuMacDroid") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}
+
+extension DriverStatus {
+    var symbolName: String {
+        switch mode {
+        case .active: return "externaldrive.fill.badge.checkmark"
+        case .paused: return "pause.circle"
+        case .ejected, .offline: return "externaldrive"
+        case .failed: return "exclamationmark.triangle"
+        }
     }
 }

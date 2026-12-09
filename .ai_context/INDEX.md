@@ -4,10 +4,10 @@
 
 ## NEXT
 
-- Writable volume works live over ADB (USB) and MTP (USB, Finder mount):
-  copy up/down, overwrite, move, rename (incl. case-only), delete, xattr-bearing
-  copies; ADB also keeps dates. No Mac litter reaches the phone.
-- Next: menu bar/pause/eject/login item (#1).
+- Menu bar app, CLI, one pause path (persisted), Finder eject, clean quit,
+  stale-mount sweep, single instance, and event-driven reconnect (USB/adb
+  track/sleep/wake, MTP session loss, MTP→ADB switch) are live-verified (#1, #3).
+- Next: clipboard companion (#2), then onboarding (#4).
 - Blockers: Android MTP responder wedge (cause unknown, replug clears; risks);
   wireless ownership and Studio stamp unproven live.
 
@@ -53,9 +53,9 @@ fmt/clippy/test, SwiftPM tests, unsigned Xcode build); signed device builds use
 Sources/SisuMacDroidCore/     transport selection, device path safety, errors
 Sources/SisuMacDroidDaemon/   pause state; Transport/ADB/, Transport/MTP/
 Sources/SisuMacDroidADBProbe/ native ADB probe CLI
-Sources/SisuMacDroidApp/      window UI, mount/teardown, serves the volume (Xcode)
+Sources/SisuMacDroidApp/      menu bar, FSKit mount backend, serves the volume (Xcode)
 Sources/SisuMacDroidFS/       FSKit extension: thin IPC shim (Xcode)
-Sources/SisuMacDroidCLI/      status, pause, resume, mount, eject (planned)
+Sources/SisuMacDroidCLI/      `sisumacdroid` status|mount|eject|pause|resume
 Sources/SisuMacDroidMTP/      Rust MTP sidecar (cargo; target/ ignored)
 companion/                    Android clipboard companion (planned)
 Tests/                        XCTest for Core and Daemon

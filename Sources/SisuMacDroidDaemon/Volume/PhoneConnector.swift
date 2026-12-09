@@ -10,6 +10,10 @@ public struct ConnectedPhone: Sendable {
     public let model: String
     /// Releases the transport (stops the MTP sidecar). Never stops the adb server.
     public let release: @Sendable () -> Void
+    /// False once the transport session died; the volume must be remounted.
+    public let isHealthy: @Sendable () -> Bool
+    /// Registers a one-shot callback for a dead transport session.
+    public let onLost: @Sendable (@escaping @Sendable () -> Void) -> Void
 
     /// `<Model> (<last 4 of serial>)`, identical over ADB and MTP.
     public var volumeName: String {
@@ -103,7 +107,9 @@ public enum PhoneConnector {
                     transport: .usbMTP,
                     serial: serial,
                     model: mtp.device.model ?? mtp.device.product ?? "Android",
-                    release: { mtp.close() }
+                    release: { mtp.close() },
+                    isHealthy: { !mtp.isSessionLost },
+                    onLost: { mtp.onSessionLost($0) }
                 )
             } catch {
                 mtp.close()
@@ -123,7 +129,9 @@ public enum PhoneConnector {
             transport: adbTransport.transport,
             serial: serial,
             model: (model?.isEmpty == false ? model : adbTransport.device.model) ?? "Android",
-            release: {}
+            release: { adbTransport.client.release() },
+            isHealthy: { true },
+            onLost: { _ in }
         )
     }
 }

@@ -2,87 +2,168 @@ import AppKit
 import Foundation
 import FSKit
 import Observation
+import os
+import ServiceManagement
+import SisuMacDroidCore
+import SisuMacDroidDaemon
 
-/// Window state until the menu-bar item replaces it (backlog: pause/resume).
+/// Menu-bar state. Every action goes to the daemon's `DriverController`, the
+/// same path the CLI uses.
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var status = "Not mounted"
-    private(set) var mountPath: URL?
-    private(set) var busy = false
-    private var session: MountSession?
+    private(set) var status = DriverStatus(mode: .offline)
+    private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
+    private(set) var notice: String?
 
-    var isMounted: Bool { session != nil }
+    @ObservationIgnored let backend: AppBackend
+    @ObservationIgnored let driver: DriverController
+    @ObservationIgnored private var watcher: DeviceWatcher?
+    @ObservationIgnored private var control: ControlServer?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var reportedPath: String?
+    @ObservationIgnored private let logger = Logger(subsystem: "com.frikolivier.SisuMacDroid", category: "App")
+
+    init() {
+        // The backend reports a lost transport to the controller it serves.
+        let link = DriverLink()
+        backend = AppBackend { Task { await link.driver?.devicesChanged() } }
+        driver = DriverController(backend: backend)
+        link.driver = driver
+    }
+
+    /// False when another instance already runs the daemon; the caller quits.
+    func start() -> Bool {
+        let driver = driver
+        // The control socket doubles as the single-instance lock: a second
+        // daemon would mount the same phone twice and its stale-mount sweep
+        // would unmount the live volume.
+        let control = ControlServer { command in await driver.handle(command) }
+        do {
+            try control.start()
+            self.control = control
+        } catch ControlServerError.alreadyRunning {
+            logger.info("app: another instance is running; quitting")
+            return false
+        } catch {
+            logger.error("app: control socket: \(String(describing: error), privacy: .public)")
+            notice = "The command-line control is unavailable: \(error)"
+        }
+
+        // A volume left by a killed app serves nothing: remove it first.
+        for path in MountController.ourMounts() {
+            if let problem = MountSession.forceUnmount(path) {
+                logger.error("app: stale mount \(path, privacy: .public) not removed: \(problem, privacy: .public)")
+                notice = "A stale volume at \(path) could not be removed: \(problem)"
+            } else {
+                logger.info("app: removed stale mount \(path, privacy: .public)")
+            }
+        }
+
+        // The model lives as long as the app.
+        Task {
+            await driver.setObserver { status in
+                Task { @MainActor in self.apply(status) }
+            }
+        }
+
+        let watcher = DeviceWatcher { Task { await driver.devicesChanged() } }
+        watcher.start()
+        self.watcher = watcher
+
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) { note in
+            guard let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            Task { await driver.volumeUnmounted(path: url.path) }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            Task { await driver.willSleep() }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            Task { await driver.didWake() }
+        })
+
+        Task { await driver.devicesChanged() }
+        return true
+    }
+
+    // MARK: Actions
+
+    func mount() { run { await $0.mount() } }
+    func eject() { run { await $0.eject() } }
+    func pause() { run { await $0.pause() } }
+    func resume() { run { await $0.resume() } }
+
+    private func run(_ action: @escaping @Sendable (DriverController) async -> String?) {
+        let driver = driver
+        Task {
+            let problem = await action(driver)
+            notice = problem
+        }
+    }
+
+    func openVolume() {
+        guard let path = status.mountPath else { return }
+        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    }
 
     func openExtensionSettings() {
         _ = FSClient.shared.openFileSystemExtensionsSettings()
     }
 
-    func mountPhone() async {
-        guard session == nil, !busy else { return }
-        busy = true
-        defer { busy = false }
-        status = "Connecting to phone…"
-        let prepared: Result<(MountSession, String), Error> = await Task.detached {
-            do {
-                let (session, configuration) = try MountController.prepare()
-                return .success((session, configuration.volumeName))
-            } catch {
-                return .failure(error)
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
             }
-        }.value
-
-        switch prepared {
-        case .failure(let error):
-            status = "Connect failed: \(error)"
-            report("MOUNT_FAILED \(error)")
-        case .success(let (newSession, name)):
-            status = "Mounting \(name)…"
-            do {
-                let url = try await MountController.mount(newSession)
-                newSession.mountURL = url
-                session = newSession
-                mountPath = url
-                status = "Mounted \(name) over \(newSession.phone.transport.rawValue)"
-                report("MOUNTED \(url.path) \(newSession.phone.transport.rawValue)")
-            } catch {
-                _ = await Task.detached { newSession.tearDown(force: true) }.value
-                status = "Mount failed: \(error.localizedDescription)"
-                report("MOUNT_FAILED \(error.localizedDescription)")
-            }
+            notice = nil
+        } catch {
+            notice = "Launch at login: \(error.localizedDescription)"
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        if enabled, SMAppService.mainApp.status == .requiresApproval {
+            notice = "Allow SisuMacDroid in System Settings → General → Login Items."
+            SMAppService.openSystemSettingsLoginItems()
         }
     }
 
-    func unmount() async {
-        guard let current = session, !busy else { return }
-        busy = true
-        defer { busy = false }
-        status = "Unmounting…"
-        let problem = await Task.detached { current.tearDown(force: false) }.value
-        if let problem {
-            // Still mounted and served; the user can close files and retry.
-            status = "Unmount problem: \(problem)"
-            report("UNMOUNT_FAILED \(problem)")
-            return
+    /// App exit: stop taking commands and watching devices now; returns the
+    /// commit + unmount + release work, which needs no main thread. The
+    /// result is the harness line (`UNMOUNTED` / `UNMOUNT_FAILED …`).
+    func beginShutDown() -> @Sendable () async -> String {
+        control?.stop()
+        watcher?.stop()
+        let driver = driver
+        return {
+            let problem = await driver.quit()
+            return problem.map { "UNMOUNT_FAILED \($0)" } ?? "UNMOUNTED"
         }
-        session = nil
-        mountPath = nil
-        status = "Not mounted"
-        report("UNMOUNTED")
     }
 
-    /// Blocking teardown for app termination and SIGTERM.
-    nonisolated func tearDownForExit(_ session: MountSession?) {
-        guard let session else { return }
-        let problem = session.tearDown(force: true)
-        print(problem.map { "UNMOUNT_FAILED \($0)" } ?? "UNMOUNTED")
-        fflush(stdout)
+    // MARK: Status
+
+    private func apply(_ new: DriverStatus) {
+        status = new
+        if let path = new.mountPath, path != reportedPath, let transport = new.transport {
+            report("MOUNTED \(path) \(transport.rawValue)")
+        }
+        reportedPath = new.mountPath
     }
 
-    var currentSession: MountSession? { session }
-
+    /// Lines for test harnesses reading stdout.
     private func report(_ line: String) {
         print(line)
         fflush(stdout)
+    }
+}
+
+private final class DriverLink: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _driver: DriverController?
+    var driver: DriverController? {
+        get { lock.withLock { _driver } }
+        set { lock.withLock { _driver = newValue } }
     }
 }

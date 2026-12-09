@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "SisuMacDroidCore", targets: ["SisuMacDroidCore"]),
         .library(name: "SisuMacDroidDaemon", targets: ["SisuMacDroidDaemon"]),
         .executable(name: "sisumacdroid-adbprobe", targets: ["SisuMacDroidADBProbe"]),
+        .executable(name: "sisumacdroid", targets: ["SisuMacDroidCLI"]),
     ],
     targets: [
         .target(name: "SisuMacDroidCore"),
@@ -16,6 +17,7 @@ let package = Package(
             name: "SisuMacDroidADBProbe",
             dependencies: ["SisuMacDroidDaemon", "SisuMacDroidCore"]
         ),
+        .executableTarget(name: "SisuMacDroidCLI", dependencies: ["SisuMacDroidCore"]),
         .testTarget(name: "SisuMacDroidCoreTests", dependencies: ["SisuMacDroidCore"]),
         .testTarget(
             name: "SisuMacDroidDaemonTests",

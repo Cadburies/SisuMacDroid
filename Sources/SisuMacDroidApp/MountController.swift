@@ -34,15 +34,28 @@ final class MountSession: @unchecked Sendable {
                 return forced
             }
         }
+        release()
+        return nil
+    }
+
+    /// The volume is already gone (Finder eject, forced unmount): stop
+    /// serving and release the transport. Idempotent.
+    func release() {
         server.stop()
         phone.release()
         try? FileManager.default.removeItem(at: configurationURL)
-        return nil
+    }
+
+    static func forceUnmount(_ path: String) -> String? {
+        unmount(URL(fileURLWithPath: path), force: true)
     }
 
     private static func unmount(_ url: URL, force: Bool) -> String? {
         if Darwin.unmount(url.path, force ? MNT_FORCE : 0) == 0 { return nil }
         let failure = errno
+        if failure == EBUSY {
+            return Self.inUse
+        }
         guard failure == EPERM || failure == EACCES else {
             return "unmount failed: \(String(cString: strerror(failure)))"
         }
@@ -59,11 +72,15 @@ final class MountSession: @unchecked Sendable {
             return "diskutil failed to start: \(error.localizedDescription)"
         }
         guard process.terminationStatus == 0 else {
-            return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+            // diskutil reports a busy volume as a plain failure.
+            return force ? text : "\(Self.inUse) (\(text))"
         }
         return nil
     }
+
+    private static let inUse = "the volume is in use; close files, Finder windows, and Terminal sessions on it, then eject again"
 }
 
 enum MountController {
@@ -72,8 +89,8 @@ enum MountController {
 
     /// Connects the phone and starts serving its volume. Blocking; call off
     /// the main thread.
-    static func prepare() throws -> (MountSession, MountConfiguration) {
-        let phone = try PhoneConnector.connect(mtpSidecar: sidecarURL)
+    static func prepare(pin: TransportPin = .automatic) throws -> (MountSession, MountConfiguration) {
+        let phone = try PhoneConnector.connect(mtpSidecar: sidecarURL, pin: pin)
         do {
             let service = try VolumeService(
                 store: phone.store,
@@ -137,6 +154,22 @@ enum MountController {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return url
     }
+
+    /// Our volumes mounted right now, by mount point.
+    static func ourMounts() -> [String] {
+        var buffer: UnsafeMutablePointer<statfs>?
+        let count = getmntinfo(&buffer, MNT_NOWAIT)
+        guard count > 0, let buffer else { return [] }
+        return (0..<Int(count)).compactMap { index in
+            var entry = buffer[index]
+            let type = withUnsafeBytes(of: &entry.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            guard type == fileSystemType else { return nil }
+            return withUnsafeBytes(of: &entry.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        }
+    }
+
+    /// `FSShortName` of the extension.
+    static let fileSystemType = "sisumacdroid"
 
     private static let appGroup = "D6WY6A2237.com.frikolivier.SisuMacDroid"
 

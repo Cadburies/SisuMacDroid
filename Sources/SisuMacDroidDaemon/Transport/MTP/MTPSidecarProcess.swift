@@ -19,8 +19,19 @@ final class MTPSidecarProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var nextID: UInt64 = 1
     private var dead: MTPTransportError?
+    /// The USB session is gone (unplug, reset, wedge): not a deliberate close.
+    private var lost = false
+    private var onLost: (@Sendable () -> Void)?
 
     var processIdentifier: Int32 { process.processIdentifier }
+
+    /// True once the session died for any reason other than `close()`.
+    var isLost: Bool { lock.withLock { lost } }
+
+    /// Called once, from the failing request's thread, when the session is lost.
+    func setOnLost(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { onLost = handler }
+    }
 
     init(executable: URL, arguments: [String], frameTimeout: TimeInterval) throws {
         self.frameTimeout = frameTimeout
@@ -56,7 +67,30 @@ final class MTPSidecarProcess: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let dead { throw dead }
+        do {
+            return try exchange(op, fields, onData: onData)
+        } catch let error as MTPTransportError {
+            switch error {
+            case .disconnected, .deviceReset, .noDevice: markLost()
+            default: if dead != nil { markLost() }
+            }
+            throw error
+        }
+    }
 
+    /// Lock held.
+    private func markLost() {
+        guard !lost else { return }
+        lost = true
+        onLost?()
+    }
+
+    /// Lock held.
+    private func exchange(
+        _ op: String,
+        _ fields: [String: Any],
+        onData: ((Data) throws -> Void)?
+    ) throws -> [String: Any] {
         let id = nextID
         nextID += 1
         var message = fields

@@ -146,6 +146,25 @@ final class ADBHostClientTests: XCTestCase {
         XCTAssertFalse(result.timedOut)
     }
 
+    func testDeviceTrackerReportsChangesAndCloses() throws {
+        let server = try makeServer(devicesText: "")
+        defer { server.stop() }
+        let tracker = try makeClient(server).trackDevices()
+        XCTAssertEqual(try tracker.next(), [])
+        server.devicesText = "R5CX0000AB12\tdevice\n"
+        XCTAssertEqual(try tracker.next().map(\.serial), ["R5CX0000AB12"])
+
+        let ended = expectation(description: "reader unblocks on close")
+        Thread {
+            _ = try? tracker.next()
+            ended.fulfill()
+        }.start()
+        Thread.sleep(forTimeInterval: 0.1)
+        tracker.close()
+        wait(for: [ended], timeout: 2)
+        XCTAssertFalse(server.requests.contains("host:kill"))
+    }
+
     private func makeServer(
         devicesText: String = "List of devices attached\n"
     ) throws -> FakeADBServer {
