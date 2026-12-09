@@ -162,7 +162,7 @@ scripts/adb-coexistence-spike.sh  live ADB coexistence harness
 
 | Need | Open |
 | --- | --- |
-| Orientation, next work | `.ai_context/INDEX.md`, `.ai_context/outstanding.md` |
+| Orientation, next work | `.ai_context/INDEX.md`, GitHub issues (the one backlog) |
 | Transport selection, pause, mount semantics | `.ai_context/mount-and-transport.md` (one section) |
 | Cascade, do-not-touch | `.ai_context/risks.md` matching row |
 | Gate | `scripts/gate.sh` |

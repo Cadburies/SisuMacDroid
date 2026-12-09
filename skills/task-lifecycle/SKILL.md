@@ -7,12 +7,12 @@ description: Use for any code change in SisuMacDroid — pick work, plan, test-f
 
 1. **Orient.** Read `.ai_context/INDEX.md`. Open the one routed section and the
    source it names. Do not load the whole backlog or extra designs.
-2. **Claim.** Take the top open item from `.ai_context/outstanding.md`, or the
+2. **Claim.** Take the lowest-numbered open GitHub issue (the one backlog), or the
    user's task. Write one line: goal, Touches (real paths), and what it does not
    touch. One agent owns the daemon transport layer or the FS extension at a
    time; do not parallelize those two.
 3. **Plan.** Name the invariant and the failure mode. Check the matching row in
-   `risks.md`; the spike order in `outstanding.md` is not optional.
+   `risks.md`; the order in an issue's `Depends on` is not optional.
 4. **Test first** for a behavior change. Write the smallest failing test, run it,
    and confirm it fails for the missing behavior — not a typo or setup error.
 5. **Implement.** Smallest change that satisfies the invariant. Keep layering:
@@ -24,5 +24,5 @@ description: Use for any code change in SisuMacDroid — pick work, plan, test-f
    that edit. On red: read, fix the cause, rerun the full gate. Never weaken a
    test. An edit after green invalidates it.
 8. **Close.** Update only touched Tier A/B context and INDEX `NEXT` (≤6 lines).
-   Delete resolved backlog/risk rows. Record the gate result and manual evidence
-   next to the item or commit. Do not call done while red.
+   Delete resolved risk rows. Comment the gate receipt and manual evidence on
+   the issue, then close it. Do not call done while red.

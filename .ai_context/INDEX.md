@@ -15,7 +15,7 @@
 
 | Task | Load |
 | --- | --- |
-| Pick next work | `.ai_context/outstanding.md` (top open item) |
+| Pick next work | GitHub issues (`gh issue list`; lowest open number first) |
 | Transport, pause, mount semantics | `.ai_context/mount-and-transport.md` (one section) |
 | Verify | `scripts/gate.sh`, then `skills/verification/SKILL.md` |
 | Finder/phone-visible change | `skills/verification/SKILL.md` §Device checklist |
