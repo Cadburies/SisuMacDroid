@@ -18,6 +18,14 @@ keep the last healthy mount. Pinned Wi-Fi while USB ADB is reachable is rejected
 with an explanation, not silently switched to USB. Switching transports unmounts
 first.
 
+Wi-Fi pairing (#4): Setup sends `host:pair:<code>:<ip:port>` to the adb
+server, which answers OKAY and then OKAY/FAIL plus a message. The endpoint
+comes from the user or a one-shot Bonjour resolve of `_adb-tls-pairing._tcp`
+(no connection to the phone). The driver keeps no pairing state and connects
+nothing; adb or Studio brings the phone online. When one phone is listed
+over both USB and Wi-Fi, the USB entry is mounted. `Unable to start pairing
+client` means adb could not reach the port (LAN isolation).
+
 MTP mounts read-only when the device reports no write support. It must not fail
 or fake writes.
 

@@ -10,6 +10,8 @@ public struct ADBDevice: Hashable, Sendable {
 
     public var isOnline: Bool { state == "device" }
     public var isUnauthorized: Bool { state == "unauthorized" }
+    /// `host:port` from `adb connect`, or an mDNS `…._adb-tls-connect._tcp` name.
+    public var isWireless: Bool { serial.contains(":") || serial.contains("._adb-tls-connect.") }
 
     public init?(
         deviceListLine line: String

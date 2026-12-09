@@ -29,30 +29,52 @@ public enum USBPhones {
     /// Serials of attached USB devices with a phone interface. A device
     /// without a serial is reported as "".
     public static func attachedSerials() -> Set<String> {
+        var serials = Set<String>()
+        forEachPhoneInterface { text in
+            serials.insert(text("USB Serial Number") ?? text("kUSBSerialNumberString") ?? "")
+        }
+        return serials
+    }
+
+    /// Processes holding an attached phone's USB device exclusively (the
+    /// IOKit `UsbExclusiveOwner`, e.g. Android File Transfer): named in the
+    /// "MTP is held by another app" message.
+    public static func exclusiveOwners() -> [String] {
+        var owners = Set<String>()
+        forEachPhoneInterface { text in
+            if let owner = text("UsbExclusiveOwner"), !owner.isEmpty { owners.insert(owner) }
+        }
+        return owners.sorted()
+    }
+
+    /// Calls `body` for each phone interface with a property reader that
+    /// also searches the parent device.
+    private static func forEachPhoneInterface(_ body: ((String) -> String?) -> Void) {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostInterface"), &iterator) == KERN_SUCCESS else {
-            return []
+            return
         }
         defer { IOObjectRelease(iterator) }
-        var serials = Set<String>()
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
             func number(_ key: String) -> Int {
                 (IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue ?? -1
             }
             func text(_ key: String) -> String? {
-                IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
+                IORegistryEntrySearchCFProperty(
+                    service, kIOServicePlane, key as CFString, kCFAllocatorDefault,
+                    IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+                ) as? String
             }
             let interface = Interface(
                 interfaceClass: number("bInterfaceClass"),
                 subclass: number("bInterfaceSubClass"),
                 interfaceProtocol: number("bInterfaceProtocol"),
-                name: text("kUSBString")
+                name: IORegistryEntryCreateCFProperty(service, "kUSBString" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
             )
             guard isPhoneInterface(interface) else { continue }
-            serials.insert(text("USB Serial Number") ?? text("kUSBSerialNumberString") ?? "")
+            body(text)
         }
-        return serials
     }
 }
 

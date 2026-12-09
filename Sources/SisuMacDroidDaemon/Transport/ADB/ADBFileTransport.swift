@@ -179,8 +179,13 @@ public struct ADBFileTransport: Sendable {
             selected = match
         } else {
             let online = devices.filter(\.isOnline)
+            // One phone over USB and Wi-Fi lists twice: USB wins (auto
+            // order), and a lone wireless entry is used only without USB.
+            let usb = online.filter { !$0.isWireless }
             if online.count == 1 {
                 selected = online[0]
+            } else if usb.count == 1 {
+                selected = usb[0]
             } else if online.count > 1 {
                 throw ADBTransportError.multipleDevices(online.map(\.serial))
             } else if let unauthorized = devices.first(where: \.isUnauthorized) {
@@ -202,7 +207,7 @@ public struct ADBFileTransport: Sendable {
         return ADBFileTransport(
             client: client,
             device: selected,
-            transport: selected.serial.contains(":") ? .wifiADB : .usbADB,
+            transport: selected.isWireless ? .wifiADB : .usbADB,
             root: pathRoot,
             retry: retry
         )

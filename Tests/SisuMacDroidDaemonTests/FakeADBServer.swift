@@ -282,6 +282,19 @@ final class FakeADBServer: @unchecked Sendable {
                 writeAll(descriptor, Data(reply.utf8))
                 return
 
+            case let service where service.hasPrefix("host:pair:"):
+                // Real adb: OKAY for the request, then OKAY/FAIL + message.
+                let fields = service.dropFirst("host:pair:".count).split(separator: ":", maxSplits: 1)
+                writeOkay(descriptor, payload: nil)
+                if fields.first == "123456" {
+                    writeOkay(descriptor, payload: Data("Successfully paired to \(fields.last ?? "") [guid=adb-FAKE-1]".utf8))
+                } else if fields.first == "999999" {
+                    writeFailure(descriptor, message: "Failed: Unable to start pairing client.")
+                } else {
+                    writeFailure(descriptor, message: "Failed: Wrong password or connection was dropped.")
+                }
+                return
+
             case let service where service.hasPrefix("host:connect:"):
                 writeOkay(descriptor, payload: Data("connected".utf8))
 

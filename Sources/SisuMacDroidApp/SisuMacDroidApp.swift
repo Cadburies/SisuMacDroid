@@ -12,6 +12,11 @@ struct SisuMacDroidApp: App {
         } label: {
             Image(systemName: delegate.model.status.symbolName)
         }
+        Window("SisuMacDroid Setup", id: SetupView.windowID) {
+            SetupView(model: delegate.model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(delegate.model.setupSeen ? .suppressed : .presented)
     }
 }
 
@@ -56,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 struct MenuContent: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let status = model.status
@@ -102,6 +108,10 @@ struct MenuContent: View {
             get: { model.launchAtLogin },
             set: { model.setLaunchAtLogin($0) }
         ))
+        Button("Setup Guide…") {
+            openWindow(id: SetupView.windowID)
+            NSApp.activate()
+        }
         Button("File System Extensions…") { model.openExtensionSettings() }
         Divider()
         Button("Quit SisuMacDroid") { NSApp.terminate(nil) }

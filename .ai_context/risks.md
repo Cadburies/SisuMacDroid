@@ -26,7 +26,7 @@ MTP is in `.ai_context/mtp-transport.md`.
 | FSKit enablement is a manual System Settings toggle | Med | App cannot mount until the user toggles the module | App onboarding; #4 | Open the FSKit pane; detect `isEnabled`; never ship a private toggle |
 | Stale FSKit module registration points at a build path | Med | Pane/mount loads an old appex; deleting DerivedData breaks it; LaunchServices once launched a second app instance from it | Install flow; #4 | Dev: `scripts/build-app-signed.sh --install` unregisters the build copy and registers `/Applications`. The control-socket lock makes a second instance exit before it touches mounts. End-user install flow still open (#4) |
 | App translocation, notarization | Med | App starts but extension/daemon/sidecar does not | App bundle | Login item (`SMAppService.mainApp`) verified from signed `/Applications` 2026-12-08; translocated or notarized copies untested |
-| Wi-Fi discovery/pairing: mDNS variants, random port, Android <11 | Med | No Wi-Fi transport | Daemon discovery; #4 | Bonjour discovery only; user pairs once; no tcpip on older Android |
+| Wi-Fi pairing/mount unproven live | Med | No Wi-Fi transport | Setup pairing; #4 | Pairing protocol matched against the real adb server's reply. On 2026-12-08 the Mac (Ethernet) could not reach the phone (Wi-Fi; ARP incomplete), so pairing and the Wi-Fi mount are not live-verified. Prove both on a flat LAN |
 | Scoped storage: `Android/data` not browsable | Low | Some folders missing | Transport roots | Expose shared storage only; do not promise app-private dirs |
 | MTP dates are zoneless wall-clock time | Low | mtimes shift when phone and Mac zones differ | MTP adapter | Converted with the Mac zone per date; prefer ADB metadata when both are available |
 

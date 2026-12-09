@@ -219,6 +219,50 @@ final class ADBFileTransportTests: XCTestCase {
         }
     }
 
+    func testOpenPrefersUSBWhenThePhoneIsAlsoOnWiFi() throws {
+        let server = try makeServer(
+            devices: """
+            List of devices attached
+            adb-R5CX2036L1F-7KN6GO._adb-tls-connect._tcp device
+            R5CX2036L1F device usb:1-1
+            """
+        )
+        defer { server.stop() }
+        let transport = try makeTransport(server, serial: nil)
+        XCTAssertEqual(transport.device.serial, "R5CX2036L1F")
+        XCTAssertEqual(transport.transport, .usbADB)
+    }
+
+    func testOpenClassifiesMDNSAndConnectSerialsAsWiFi() throws {
+        for serial in ["adb-R5CX2036L1F-7KN6GO._adb-tls-connect._tcp", "192.168.1.20:41235"] {
+            let server = try makeServer(devices: "List of devices attached\n\(serial) device\n")
+            defer { server.stop() }
+            XCTAssertEqual(try makeTransport(server, serial: nil).transport, .wifiADB)
+        }
+    }
+
+    func testPairingSendsCodeToAdbServerAndReportsFailure() throws {
+        let server = try makeServer()
+        defer { server.stop() }
+        let endpoint = ADBServerEndpoint(host: "127.0.0.1", port: server.port)
+        let reply = try WirelessPairing.pair(address: "192.168.1.20:37099", code: "123456", server: endpoint)
+        XCTAssertTrue(reply.hasPrefix("Successfully paired"))
+        XCTAssertTrue(server.requests.contains("host:pair:123456:192.168.1.20:37099"))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: "192.168.1.20:37099", code: "000000", server: endpoint))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: "192.168.1.20", code: "123456", server: endpoint))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: "192.168.1.20:37099", code: "12345;", server: endpoint))
+        XCTAssertEqual(WirelessPairing.parse("[fe80::1%en0]:5555")?.host, "fe80::1%en0")
+
+        let found = PairingDiscovery.Service(name: "adb-R5CX-1", host: "192.168.1.21", port: 40001)
+        _ = try WirelessPairing.pair(address: "", code: "123456", server: endpoint, discover: { [found] })
+        XCTAssertTrue(server.requests.contains("host:pair:123456:192.168.1.21:40001"))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: " ", code: "123456", server: endpoint, discover: { [] }))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: "", code: "123456", server: endpoint, discover: { [found, found] }))
+        XCTAssertThrowsError(try WirelessPairing.pair(address: "192.168.0.116:38287", code: "999999", server: endpoint)) { error in
+            XCTAssertTrue(String(describing: error).contains("cannot reach the phone at 192.168.0.116:38287"))
+        }
+    }
+
     func testOpenReportsUnauthorizedDevice() throws {
         let server = try makeServer(
             devices: "List of devices attached\nA unauthorized usb:1-1\n"

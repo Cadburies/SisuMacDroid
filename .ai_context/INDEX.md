@@ -7,7 +7,8 @@
 - Menu bar app, CLI, one pause path (persisted), Finder eject, clean quit,
   stale-mount sweep, single instance, and event-driven reconnect (USB/adb
   track/sleep/wake, MTP session loss, MTP→ADB switch) are live-verified (#1, #3).
-- Next: onboarding (#4).
+- Clipboard companion (#2) and Setup window (#4) are shipped. Next: prove Wi-Fi
+  pairing and the Wi-Fi mount on a LAN where the Mac can reach the phone (risks).
 - Blockers: Android MTP responder wedge (cause unknown, replug clears; risks);
   wireless ownership and Studio stamp unproven live.
 

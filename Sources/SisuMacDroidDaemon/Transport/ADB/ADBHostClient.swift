@@ -246,6 +246,41 @@ public final class ADBHostClient: @unchecked Sendable {
         }
     }
 
+    /// Pairs the adb server with a phone's "Pair device with pairing code"
+    /// endpoint. The adb server stores the trust; the driver keeps nothing.
+    /// `code` is the six digits on the phone and is never logged.
+    public func pair(code: String, host: String, port: UInt16) throws -> String {
+        guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            throw ADBError.serverFailure("the pairing code is the 6 digits shown on the phone")
+        }
+        guard !host.isEmpty, host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-:[]%".contains($0)) }) else {
+            throw ADBError.serverFailure("enter the phone's IP address as shown on the phone")
+        }
+        // The server answers OKAY for the request, then OKAY or FAIL with a
+        // length-prefixed message for the pairing itself.
+        let text: String
+        do {
+            let socket = try openSocket()
+            defer { socket.close() }
+            try writeRequest("host:pair:\(code):\(host):\(port)", to: socket)
+            if case .failure(let message) = try readStatus(from: socket) {
+                throw ADBError.serverFailure(message)
+            }
+            switch try readStatus(from: socket) {
+            case .okay:
+                text = String(decoding: try readPayload(from: socket), as: UTF8.self)
+            case .failure(let message):
+                throw ADBError.serverFailure(message)
+            }
+        } catch let error as ADBSocketError {
+            throw ADBError(error)
+        }
+        guard text.hasPrefix("Successfully paired") else {
+            throw ADBError.serverFailure(text.isEmpty ? "pairing failed" : text)
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Releases only transports this client created. USB entries and wireless
     /// endpoints another tool owns are never disconnected. Idempotent.
     public func release() {

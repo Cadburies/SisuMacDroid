@@ -16,6 +16,13 @@ final class AppModel {
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var notice: String?
     private(set) var clipboardState = ClipboardRelay.State.off
+    /// Nil until checked; FSKit reports whether the user allowed the module.
+    private(set) var extensionEnabled: Bool?
+    private(set) var pairing = false
+    private(set) var pairResult: String?
+    /// The setup window opens by itself until the user finishes it once.
+    @ObservationIgnored let setupSeen = UserDefaults.standard.bool(forKey: AppModel.setupSeenKey)
+    @ObservationIgnored static let setupSeenKey = "SetupSeen"
 
     @ObservationIgnored let backend: AppBackend
     @ObservationIgnored let driver: DriverController
@@ -140,6 +147,38 @@ final class AppModel {
             notice = "Allow SisuMacDroid in System Settings → General → Login Items."
             SMAppService.openSystemSettingsLoginItems()
         }
+    }
+
+    func refreshExtensionState() {
+        Task {
+            let modules = try? await FSClient.shared.installedExtensions
+            extensionEnabled = modules?
+                .first { $0.bundleIdentifier == "com.frikolivier.SisuMacDroid.FSKitExtension" }?
+                .isEnabled ?? false
+        }
+    }
+
+    /// Pairing goes to the adb server; the code is never logged or kept.
+    func pairWireless(address: String, code: String) {
+        pairing = true
+        pairResult = "Pairing…"
+        Task {
+            let result = await Task.detached {
+                do {
+                    _ = try WirelessPairing.pair(address: address, code: code)
+                    return "Paired. Keep Wireless debugging on; the phone appears over Wi-Fi when it is not plugged in."
+                } catch {
+                    return "Pairing failed: \(error)"
+                }
+            }.value
+            pairResult = result
+            pairing = false
+        }
+    }
+
+    func finishSetup() {
+        UserDefaults.standard.set(true, forKey: Self.setupSeenKey)
+        NSApp.keyWindow?.close()
     }
 
     func setClipboardSync(_ enabled: Bool) {

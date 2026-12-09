@@ -19,6 +19,7 @@ func usage() -> Never {
       clip-install <serial|-> <apk>
       clip-send <serial|-> <text>
       clip-stop <serial|->
+      pair-find
       pause
     """.utf8))
     exit(2)
@@ -91,6 +92,11 @@ do {
         }
         if result.timedOut {
             FileHandle.standardError.write(Data("\nSTREAM_TIMEOUT\n".utf8))
+        }
+
+    case "pair-find":
+        for service in PairingDiscovery.find() {
+            print("\(service.name)\t\(service.address)")
         }
 
     case "clip-install", "clip-send", "clip-stop":

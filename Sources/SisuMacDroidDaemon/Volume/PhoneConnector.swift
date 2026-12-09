@@ -87,6 +87,9 @@ public enum PhoneConnector {
             do {
                 mtp = try MTPFileTransport.open(sidecar: mtpSidecar, adb: adbClient)
                 available.insert(.usbMTP)
+            } catch MTPTransportError.exclusiveAccess(let message) {
+                let owners = USBPhones.exclusiveOwners()
+                mtpProblem = owners.isEmpty ? message : "\(message) (held by \(owners.joined(separator: ", ")))"
             } catch {
                 mtpProblem = String(describing: error)
             }
